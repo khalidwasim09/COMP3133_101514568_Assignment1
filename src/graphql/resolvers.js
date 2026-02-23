@@ -1,5 +1,6 @@
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
+const cloudinary = require("../config/cloudinary");
 
 const User = require("../models/User");
 const Employee = require("../models/Employee");
@@ -56,26 +57,74 @@ const resolvers = {
     },
 
     addEmployee: async (_, args) => {
-      // salary rule (extra guard)
-      if (args.salary < 1000) {
-        throw new Error("Salary must be at least 1000");
-      }
 
-      // unique email rule
-      const existing = await Employee.findOne({ email: args.email });
-      if (existing) {
-        throw new Error("Employee email already exists");
-      }
+  if (args.salary < 1000) {
+    throw new Error("Salary must be at least 1000");
+  }
 
-      const employee = new Employee({
-        ...args,
-        date_of_joining: new Date(args.date_of_joining)
-      });
+  const existing = await Employee.findOne({ email: args.email });
+  if (existing) throw new Error("Employee email already exists");
 
-      await employee.save();
+  let photoUrl = "";
 
-      return { message: "Employee added successfully", employee };
-    }
+  if (args.employee_photo && args.employee_photo !== "") {
+    const upload = await cloudinary.uploader.upload(args.employee_photo);
+    photoUrl = upload.secure_url;
+  }
+
+  const employee = new Employee({
+    ...args,
+    employee_photo: photoUrl,
+    date_of_joining: new Date(args.date_of_joining)
+  });
+
+  await employee.save();
+
+  return {
+    message: "Employee added successfully",
+    employee
+  };
+},
+
+    updateEmployee: async (_, { eid, ...updates }) => {
+
+  if (updates.salary && updates.salary < 1000) {
+    throw new Error("Salary must be at least 1000");
+  }
+
+  if (updates.date_of_joining) {
+    updates.date_of_joining = new Date(updates.date_of_joining);
+  }
+
+  const employee = await Employee.findByIdAndUpdate(
+    eid,
+    updates,
+    { new: true }
+  );
+
+  if (!employee) {
+    throw new Error("Employee not found");
+  }
+
+  return {
+    message: "Employee updated successfully",
+    employee
+  };
+},
+
+deleteEmployee: async (_, { eid }) => {
+
+  const employee = await Employee.findByIdAndDelete(eid);
+
+  if (!employee) {
+    throw new Error("Employee not found");
+  }
+
+  return {
+    message: "Employee deleted successfully",
+    employee
+  };
+},
   }
 };
 
